@@ -396,7 +396,7 @@ export interface OfficerApi {
   setActiveKey(service: 'gw2' | 'axivale' | 'gemini' | 'openai' | 'github', label: string): Promise<void>
   /** Whitelisted AxitoolsClient call on the connected guild (see PANEL_METHODS in main). */
   axitools(method: string, ...args: unknown[]): Promise<unknown>
-  localStatus(): Promise<{ ok: boolean; models?: string[]; error?: string }>
+  localStatus(): Promise<{ ok: boolean; models?: string[]; contextLength?: number; error?: string }>
   codexAuthStatus(): Promise<{ signedIn: boolean }>
   antigravityAuthStatus(): Promise<{ signedIn: boolean }>
   providerStatus(): Promise<{

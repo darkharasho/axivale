@@ -32,6 +32,23 @@ export type StageProgress = { stage: string; percent?: number }
 
 const DEFAULT_ENDPOINT = 'http://127.0.0.1:11434'
 
+const LOOPBACK = new Set(['127.0.0.1', 'localhost', '[::1]', '::1'])
+
+/** Whether the configured local endpoint is the one AxiVale's managed Ollama
+ *  serves (unset, or loopback on the managed port). Anything else — a LAN GPU
+ *  box, vLLM/LM Studio on another port — is a user-run server we must not try
+ *  to start ourselves. */
+export function isManagedEndpoint(endpoint: string | null, managed: string): boolean {
+  if (!endpoint || !endpoint.trim()) return true
+  try {
+    const a = new URL(endpoint.trim())
+    const b = new URL(managed)
+    return LOOPBACK.has(a.hostname) && LOOPBACK.has(b.hostname) && a.port === b.port
+  } catch {
+    return false
+  }
+}
+
 export class OllamaManager {
   private baseDir: string
   private binPath: string

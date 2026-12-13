@@ -106,6 +106,10 @@ export default function Settings({
 
   // Local
   const [localEndpoint, setLocalEndpoint] = useState('')
+  const [localFull, setLocalFull] = useState(false)
+  const [localKey, setLocalKey] = useState('')
+  const [localKeySaved, setLocalKeySaved] = useState(false)
+  const [localCtx, setLocalCtx] = useState<number | null>(null)
   const [localModel, setLocalModel] = useState('')
   const [localModels, setLocalModels] = useState<string[]>([])
   const [localStatus, setLocalStatus] = useState<{ msg: string; ok: boolean } | null>(null)
@@ -347,6 +351,8 @@ export default function Settings({
       setAntigravityModel((await window.officer.getSetting('antigravityModel')) ?? '')
       setAntigravitySignedIn((await window.officer.antigravityAuthStatus()).signedIn)
       setLocalEndpoint((await window.officer.getSetting('localEndpoint')) ?? '')
+      setLocalFull((await window.officer.getSetting('localFullContext')) === 'true')
+      setLocalKeySaved(await window.officer.hasSecret('localApiKey'))
       setLocalModel((await window.officer.getSetting('localModel')) ?? '')
       setGw2GuildId(await window.officer.getSetting('gw2GuildId'))
       // Reconcile the mirror against the store, which is the source of truth
@@ -481,6 +487,12 @@ export default function Settings({
     setSurface(settled)
   }
 
+  async function toggleLocalFull(value: boolean): Promise<void> {
+    setLocalFull(value)
+    await window.officer.setSetting('localFullContext', value ? 'true' : 'false')
+    onChanged()
+  }
+
   async function toggleNotifySystem(value: boolean): Promise<void> {
     setNotifySystem(value)
     await window.officer.setSetting('notifySystem', value ? 'true' : 'false')
@@ -546,6 +558,19 @@ export default function Settings({
 
   async function saveLocalEndpoint(): Promise<void> {
     await window.officer.setSetting('localEndpoint', localEndpoint.trim())
+    if (localKey.trim()) {
+      await window.officer.setSecret('localApiKey', localKey.trim())
+      setLocalKey('')
+      setLocalKeySaved(true)
+    }
+    await checkLocal()
+    onChanged()
+  }
+
+  async function clearLocalKey(): Promise<void> {
+    await window.officer.setSecret('localApiKey', '')
+    setLocalKey('')
+    setLocalKeySaved(false)
     await checkLocal()
     onChanged()
   }
@@ -555,14 +580,17 @@ export default function Settings({
     const res = await window.officer.localStatus()
     if (res.ok) {
       setLocalModels(res.models ?? [])
+      setLocalCtx(res.contextLength ?? null)
+      const ctx = res.contextLength ? ` · ${Math.round(res.contextLength / 1024)}k context` : ''
       setLocalStatus({
         msg: res.models?.length
-          ? `connected · ${res.models.length} model${res.models.length === 1 ? '' : 's'}`
+          ? `connected · ${res.models.length} model${res.models.length === 1 ? '' : 's'}${ctx}`
           : 'connected · no models installed — run: ollama pull qwen3:8b',
         ok: true
       })
     } else {
       setLocalModels([])
+      setLocalCtx(null)
       setLocalStatus({ msg: res.error ?? 'no local server', ok: false })
     }
   }
@@ -696,6 +724,13 @@ export default function Settings({
           antigravityModels={ANTIGRAVITY_MODELS}
           antigravitySignedIn={antigravitySignedIn}
           localEndpoint={localEndpoint}
+          localFull={localFull}
+          onToggleLocalFull={toggleLocalFull}
+          localKey={localKey}
+          localKeySaved={localKeySaved}
+          localCtx={localCtx}
+          setLocalKey={setLocalKey}
+          onClearLocalKey={clearLocalKey}
           localModel={localModel}
           localModels={localModels}
           localStatus={localStatus}

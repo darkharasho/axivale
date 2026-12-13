@@ -47,6 +47,10 @@ describe('toolsForProvider', () => {
     }
   })
 
+  it('passes every tool through for local when full context is enabled', () => {
+    expect(toolsForProvider('local', all, { localFull: true })).toEqual(all)
+  })
+
   it('only allowlists tool names that actually exist in the inventory', () => {
     // Guards against typos in the allowlist drifting from real tool names.
     expect(new Set(LOCAL_TOOL_ALLOWLIST).size).toBe(LOCAL_TOOL_ALLOWLIST.length)

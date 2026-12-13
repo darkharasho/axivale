@@ -26,6 +26,9 @@ const MAX_TOOL_ROUNDS = 25
  * of the model onto CPU and slow generation badly).
  */
 const OLLAMA_NUM_CTX = 8192
+/** Window for local full-context mode: the full reference prompt plus every
+ *  tool schema is ~15k tokens before any tool rounds. */
+const OLLAMA_NUM_CTX_FULL = 32768
 
 /** Translate our OpenAI-shaped history into Ollama's native /api/chat messages.
  *  Native wants tool-call arguments as objects and tool replies without an id
@@ -118,7 +121,7 @@ export class OpenAIChatAdapter implements ProviderAdapter {
       const base = (cfg.endpoint || 'http://localhost:11434').replace(/\/+$/, '')
       return {
         url: `${base}/v1/chat/completions`,
-        headers: {},
+        headers: cfg.apiKey ? { Authorization: `Bearer ${cfg.apiKey}` } : {},
         model: cfg.model || 'qwen3:8b',
         label: 'Local model'
       }
@@ -267,14 +270,18 @@ export class OpenAIChatAdapter implements ProviderAdapter {
   /** Whether an Ollama model advertises the "thinking" capability (cached).
    *  Defaults to false on any probe failure so we never send an unsupported
    *  `think` field. */
-  private async supportsThinking(base: string, model: string): Promise<boolean> {
+  private async supportsThinking(
+    base: string,
+    model: string,
+    auth: Record<string, string>
+  ): Promise<boolean> {
     const cached = this.thinks.get(model)
     if (cached !== undefined) return cached
     let result = false
     try {
       const res = await this.fetchFn(`${base}/api/show`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json', ...auth },
         body: JSON.stringify({ model })
       })
       if (res.ok) {
@@ -301,17 +308,18 @@ export class OpenAIChatAdapter implements ProviderAdapter {
     // Thinking models (qwen3, deepseek-r1, …) otherwise spend the whole turn on
     // hidden reasoning and return empty content — disable it so they answer (or
     // call a tool) directly. Only valid on models that advertise the capability.
-    const thinkOff = (await this.supportsThinking(base, model)) ? { think: false } : {}
+    const auth: Record<string, string> = cfg.apiKey ? { Authorization: `Bearer ${cfg.apiKey}` } : {}
+    const thinkOff = (await this.supportsThinking(base, model, auth)) ? { think: false } : {}
     const res = await this.fetchFn(`${base}/api/chat`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', ...auth },
       signal: input.signal,
       body: JSON.stringify({
         model,
         stream: true,
         messages: toNativeMessages(this.history),
         tools,
-        options: { num_ctx: OLLAMA_NUM_CTX },
+        options: { num_ctx: cfg.localFull ? OLLAMA_NUM_CTX_FULL : OLLAMA_NUM_CTX },
         ...thinkOff
       })
     })

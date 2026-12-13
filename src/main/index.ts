@@ -73,10 +73,11 @@ import { liveWikiSearch, cleanWikiHtml } from './meta/wiki/liveSearch'
 import { deriveCompFromRepos } from './meta/deriveComp'
 import type { SessionState } from './providers/types'
 import { setupUpdater } from './updater'
-import { OllamaManager } from './ollama/ollamaManager'
+import { OllamaManager, isManagedEndpoint } from './ollama/ollamaManager'
 import { createOllamaDeps } from './ollama/realDeps'
 import { detectHardware } from './ollama/hardware'
 import type { ProviderConfig, ProviderName } from './providers/types'
+import { probeLocalServer } from './providers/localProbe'
 import { EntityService } from './entities/service'
 import { fetchGw2Entities } from './entities/dictionary'
 import { fetchEntityDetail } from './entities/gw2Detail'
@@ -608,8 +609,13 @@ app.whenReady().then(async () => {
       oauthToken: store.getSecret('claudeOauthToken'),
       // Codex authenticates via the machine's `codex login`, not a stored key.
       apiKey:
-        provider === 'gemini' || provider === 'openai' ? store.getActiveKey(provider) : null,
-      endpoint: store.getSetting('localEndpoint')
+        provider === 'gemini' || provider === 'openai'
+          ? store.getActiveKey(provider)
+          : provider === 'local'
+            ? store.getSecret('localApiKey') || null
+            : null,
+      endpoint: store.getSetting('localEndpoint'),
+      localFull: store.getSetting('localFullContext') === 'true'
     }
   }
 
@@ -1032,32 +1038,13 @@ app.whenReady().then(async () => {
 
   // Probe the local model server: Ollama's /api/tags first, then the
   // OpenAI-compatible /v1/models (LM Studio, llama.cpp server).
-  ipcMain.handle('local:status', async () => {
-    const base = (store.getSetting('localEndpoint') || 'http://localhost:11434').replace(/\/+$/, '')
-    try {
-      const res = await fetch(`${base}/api/tags`, { signal: AbortSignal.timeout(3000) })
-      if (res.ok) {
-        const data = (await res.json()) as { models?: Array<{ name: string }> }
-        return { ok: true, models: (data.models ?? []).map((m) => m.name) }
-      }
-    } catch {
-      // not Ollama — try the OpenAI-compatible listing below
-    }
-    try {
-      const res = await fetch(`${base}/v1/models`, { signal: AbortSignal.timeout(3000) })
-      if (res.ok) {
-        const data = (await res.json()) as { data?: Array<{ id: string }> }
-        return { ok: true, models: (data.data ?? []).map((m) => m.id) }
-      }
-      return { ok: false, error: `Local server responded ${res.status}` }
-    } catch {
-      return {
-        ok: false,
-        error:
-          'No local model server found. Install Ollama from ollama.com, then run: ollama pull qwen3:8b'
-      }
-    }
-  })
+  ipcMain.handle('local:status', () =>
+    probeLocalServer(
+      store.getSetting('localEndpoint'),
+      store.getSecret('localApiKey') || null,
+      store.getSetting('localModel')
+    )
+  )
 
   ipcMain.handle('ollama:detect-hardware', () => detectHardware())
 
@@ -1181,7 +1168,8 @@ app.whenReady().then(async () => {
     // Local tier: make sure an Ollama server is up before the turn hits it
     // (start the managed one if the user's isn't running), so a stopped server
     // surfaces as a clear message instead of a raw "fetch failed".
-    if (providerConfig().provider === 'local') {
+    const cfg = providerConfig()
+    if (cfg.provider === 'local' && isManagedEndpoint(cfg.endpoint, ollama.getEndpoint())) {
       try {
         await ollama.ensureServerRunning()
       } catch (err) {
