@@ -1,5 +1,20 @@
 # Release Notes
 
+## Version v1.7.0 — December 12, 2026
+
+### Large local models
+
+If you run your own model server on capable hardware, AxiVale can now use it with nothing held back.
+
+- **Full toolset & context.** A new toggle under Settings → AI provider → Local gives a local model every tool and the full meta, playbook and glossary context, the same as the cloud providers. On Ollama it also asks for a 32k context window. It's off by default, because small models stop calling tools when given the full set.
+- **Remote and non-Ollama servers.** Pointing Local at a vLLM, SGLang or LM Studio server on another machine no longer fails with "Local model server isn't running" when AxiVale's bundled Ollama isn't installed.
+- **API keys.** A new optional API key field works with servers that require one (vLLM `--api-key`, LiteLLM, a reverse proxy).
+- **Context check.** Save & probe now shows the context length your server reports (vLLM and SGLang do) and warns when it's too small for full mode. On those servers the context length is set when the model is launched, for example `--max-model-len 32768`.
+
+### Windows
+
+- Windows builds are now code-signed, so Windows shows a verified publisher when you install.
+
 ## Version v1.6.2 — November 2, 2026
 
 ### Fixes
