@@ -11,6 +11,8 @@ export type SecretKey =
   | 'geminiKeys'
   | 'openaiKeys'
   | 'githubKeys'
+  /** Optional bearer token for a secured local endpoint (vLLM --api-key, LiteLLM). */
+  | 'localApiKey'
 export type SettingKey =
   | 'guildId'
   | 'gw2GuildId'
@@ -26,6 +28,9 @@ export type SettingKey =
   | 'codexModel'
   | 'antigravityModel'
   | 'localModel'
+  /** 'true'/'false' (default off): local provider gets the full toolset and
+   *  reference context instead of the lean small-model payload. */
+  | 'localFullContext'
   | 'geminiActiveKey'
   | 'openaiActiveKey'
   | 'githubActiveKey'
@@ -128,9 +133,11 @@ export class SettingsStore {
     chmodSync(this.path, 0o600)
   }
 
+  /** An empty value removes the secret. */
   setSecret(key: SecretKey, value: string): void {
     const data = this.read()
-    data.secrets[key] = this.cipher.encrypt(value).toString('base64')
+    if (value === '') delete data.secrets[key]
+    else data.secrets[key] = this.cipher.encrypt(value).toString('base64')
     this.write(data)
   }
 

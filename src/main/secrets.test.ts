@@ -21,6 +21,13 @@ describe('SettingsStore', () => {
     expect(store.getSecret('gw2ApiKey')).toBe('ABCD-1234')
   })
 
+  it('removes a secret when set to an empty string', () => {
+    const store = makeStore()
+    store.setSecret('localApiKey', 'sk-local')
+    store.setSecret('localApiKey', '')
+    expect(store.getSecret('localApiKey')).toBeNull()
+  })
+
   it('persists across instances', () => {
     const dir = mkdtempSync(join(tmpdir(), 'axivale-'))
     const path = join(dir, 'settings.json')

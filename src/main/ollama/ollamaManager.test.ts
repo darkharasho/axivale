@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { OllamaManager } from './ollamaManager'
+import { OllamaManager, isManagedEndpoint } from './ollamaManager'
 
 function makeDeps(over: Partial<ConstructorParameters<typeof OllamaManager>[1]> = {}) {
   return {
@@ -98,5 +98,19 @@ describe('OllamaManager.ensureServerRunning', () => {
     })
     const m = new OllamaManager('/ud', deps)
     await expect(m.ensureServerRunning()).rejects.toThrow(/exited before becoming ready/)
+  })
+})
+
+describe('isManagedEndpoint', () => {
+  const managed = 'http://127.0.0.1:11434'
+  it('treats unset and loopback :11434 endpoints as the managed server', () => {
+    for (const e of [null, '', 'http://127.0.0.1:11434', 'http://localhost:11434/', 'http://[::1]:11434']) {
+      expect(isManagedEndpoint(e, managed)).toBe(true)
+    }
+  })
+  it('treats remote hosts and other ports as user-run servers', () => {
+    for (const e of ['http://192.168.1.50:11434', 'http://gpu-box:8000', 'http://localhost:8000', 'http://localhost:1234']) {
+      expect(isManagedEndpoint(e, managed)).toBe(false)
+    }
   })
 })

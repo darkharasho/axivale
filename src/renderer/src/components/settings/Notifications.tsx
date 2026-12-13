@@ -10,7 +10,7 @@ export interface NotificationsProps {
   onToggleBadge: (value: boolean) => void
 }
 
-function Toggle({
+export function Toggle({
   on,
   onChange
 }: {

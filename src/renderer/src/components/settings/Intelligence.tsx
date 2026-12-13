@@ -1,6 +1,7 @@
 import type { ReactElement } from 'react'
 import { Check, Download } from 'lucide-react'
 import { Pane, Card, Field, Segmented, Keyring, type KeyLabel } from '../panelui'
+import { Toggle } from './Notifications'
 
 export type ProviderName = 'claude' | 'gemini' | 'openai' | 'codex' | 'antigravity' | 'local'
 
@@ -51,6 +52,16 @@ export interface IntelligenceProps {
   ollamaStage: string
   ollamaPct: number | null
   pullingModel: string | null
+  /** Local full-context mode: every tool + full reference prompt (large models). */
+  localFull: boolean
+  onToggleLocalFull: (value: boolean) => void
+  /** Unsaved API key being typed for a secured local endpoint. */
+  localKey: string
+  localKeySaved: boolean
+  /** Context window the server reports for the model (vLLM/SGLang), if any. */
+  localCtx: number | null
+  setLocalKey: (v: string) => void
+  onClearLocalKey: () => void
   setLocalEndpoint: (v: string) => void
   setChosenModel: (v: string) => void
   onSaveLocalEndpoint: () => void
@@ -319,11 +330,51 @@ export default function Intelligence(p: IntelligenceProps): ReactElement {
                 onChange={(e) => p.setLocalEndpoint(e.target.value)}
               />
             </Field>
+            <Field
+              label="API key"
+              help="Optional. Only needed if your server requires one (vLLM --api-key, LiteLLM, a reverse proxy). Sent as a bearer token."
+            >
+              <input
+                className="sfield-input"
+                type="password"
+                value={p.localKey}
+                placeholder={p.localKeySaved ? '•••••••• (saved)' : 'none'}
+                onChange={(e) => p.setLocalKey(e.target.value)}
+              />
+            </Field>
             <div className="sactions">
               <button className="sbtn" onClick={p.onSaveLocalEndpoint}>
                 Save &amp; probe
               </button>
+              {p.localKeySaved && (
+                <button className="sbtn" onClick={p.onClearLocalKey}>
+                  Clear key
+                </button>
+              )}
             </div>
+            <Field
+              label="Full toolset & context"
+              help={
+                <>
+                  For large models on capable hardware (70B+ or similar). Gives the local model every
+                  tool plus the full meta, playbook and glossary context. Ollama is asked for a 32k
+                  context window; on vLLM, SGLang or LM Studio, launch the model with at least 32k
+                  (e.g. <code>--max-model-len 32768</code>). Leave off for small models; they stop
+                  calling tools when given the full set.
+                  {p.localFull && p.localCtx !== null && p.localCtx < 24576 && (
+                    <>
+                      {' '}
+                      <strong>
+                        This server reports a {Math.round(p.localCtx / 1024)}k window, which is too
+                        small for full mode.
+                      </strong>
+                    </>
+                  )}
+                </>
+              }
+            >
+              <Toggle on={p.localFull} onChange={p.onToggleLocalFull} />
+            </Field>
           </Card>
 
           {p.localModels.length > 0 &&

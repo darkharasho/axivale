@@ -135,6 +135,9 @@ export interface ProviderConfig {
   apiKey: string | null
   /** Local server base url, e.g. http://localhost:11434 (local provider only). */
   endpoint: string | null
+  /** Local only: give the model every tool, the full reference context and a
+   *  larger context window (for big models on capable hardware). */
+  localFull?: boolean
 }
 
 export interface TurnInput {

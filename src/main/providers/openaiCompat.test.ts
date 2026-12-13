@@ -258,6 +258,21 @@ describe('OpenAIChatAdapter', () => {
     expect(body.think).toBe(false)
   })
 
+  it('asks Ollama for a larger num_ctx when local full context is enabled', async () => {
+    const fetchFn = routedFetch({
+      caps: ['completion', 'tools'],
+      chat: [ndjsonBody([{ message: { role: 'assistant', content: 'ok' }, done: true }])]
+    })
+    const adapter = new OpenAIChatAdapter(
+      () => ({ ...localConfig, localFull: true }),
+      fetchFn as unknown as typeof fetch
+    )
+    await collect(adapter, turnInput())
+    const chatCall = fetchFn.mock.calls.find((c) => String(c[0]).endsWith('/api/chat'))!
+    const body = JSON.parse((chatCall[1] as RequestInit).body as string)
+    expect(body.options.num_ctx).toBe(32768)
+  })
+
   it('omits the think flag for models without the thinking capability', async () => {
     const fetchFn = routedFetch({
       caps: ['completion', 'tools'],
@@ -356,5 +371,36 @@ describe('OpenAIChatAdapter session', () => {
     a.restoreSession({ history: [{ role: 'user', content: 'hi' }] })
     a.reset()
     expect(a.serializeSession()).toEqual({ history: [] })
+  })
+
+  it('sends the local API key as a bearer token on native and OpenAI-compatible requests', async () => {
+    const fetchFn = routedFetch({
+      caps: [],
+      chat: [new Response('not found', { status: 404 })],
+      v1: [sseBody([{ choices: [{ delta: { content: 'ok' }, finish_reason: 'stop' }] }])]
+    })
+    const adapter = new OpenAIChatAdapter(
+      () => ({ ...localConfig, apiKey: 'sk-local' }),
+      fetchFn as unknown as typeof fetch
+    )
+    await collect(adapter, turnInput())
+    const auth = (path: string): unknown => {
+      const call = fetchFn.mock.calls.find((c) => String(c[0]).endsWith(path))!
+      return ((call[1] as RequestInit).headers as Record<string, string>).Authorization
+    }
+    expect(auth('/api/show')).toBe('Bearer sk-local')
+    expect(auth('/api/chat')).toBe('Bearer sk-local')
+    expect(auth('/v1/chat/completions')).toBe('Bearer sk-local')
+  })
+
+  it('sends no Authorization header to a local server without a key', async () => {
+    const fetchFn = routedFetch({
+      caps: [],
+      chat: [ndjsonBody([{ message: { role: 'assistant', content: 'ok' }, done: true }])]
+    })
+    const adapter = new OpenAIChatAdapter(() => localConfig, fetchFn as unknown as typeof fetch)
+    await collect(adapter, turnInput())
+    const call = fetchFn.mock.calls.find((c) => String(c[0]).endsWith('/api/chat'))!
+    expect((call[1] as RequestInit).headers).not.toHaveProperty('Authorization')
   })
 })

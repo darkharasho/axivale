@@ -313,10 +313,14 @@ export const LOCAL_TOOL_ALLOWLIST: readonly string[] = [
   'axiforge_build_notes_set'
 ]
 
-/** Tools the given provider should see. Local models get the focused allowlist;
- *  cloud providers get everything. */
-export function toolsForProvider<T extends { name: string }>(provider: ProviderName, all: T[]): T[] {
-  if (provider !== 'local') return all
+/** Tools the given provider should see. Local models get the focused allowlist
+ *  unless full context is enabled; cloud providers get everything. */
+export function toolsForProvider<T extends { name: string }>(
+  provider: ProviderName,
+  all: T[],
+  opts?: { localFull?: boolean }
+): T[] {
+  if (provider !== 'local' || opts?.localFull) return all
   const allowed = new Set(LOCAL_TOOL_ALLOWLIST)
   return all.filter((t) => allowed.has(t.name))
 }
@@ -404,15 +408,18 @@ export class AgentService {
     this.aborts.set(conversationId, abort)
     const adapter = this.adapterFor(conversationId)
     try {
-      const provider = this.deps.config().provider
-      const tools = toolsForProvider(provider, buildOfficerTools(this.deps.toolDeps(conversationId)))
+      const { provider, localFull } = this.deps.config()
+      const tools = toolsForProvider(provider, buildOfficerTools(this.deps.toolDeps(conversationId)), {
+        localFull
+      })
       const skills = this.deps.skills()
       const forced = opts?.forcedSkillId
         ? (skills.find((s) => s.id === opts.forcedSkillId) ?? null)
         : null
       // Local (~8B) models choke on the full meta + playbook reference blocks
       // (~9k tokens): the oversized prompt yields empty responses. Keep their
-      // system prompt lean; cloud providers get the full reference context.
+      // system prompt lean; cloud providers (and local with full context enabled,
+      // for large models) get the full reference context.
       const base = buildTurnSystemPrompt(AXIVALE_SYSTEM_PROMPT, skills, forced)
       // The model has no clock; tell it the date so "tonight"/"yesterday" resolve.
       const dateLine = `\n\nToday's date is ${new Date().toLocaleDateString('en-US', {
@@ -422,7 +429,7 @@ export class AgentService {
         day: 'numeric'
       })}.`
       const systemPrompt =
-        (provider === 'local'
+        (provider === 'local' && !localFull
           ? base
           : base +
             buildGlossaryReference() +
